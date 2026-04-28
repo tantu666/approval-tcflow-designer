@@ -1,0 +1,849 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>审批流设计器 | 双语版 | Vue + ElementUI</title>
+    <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css">
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.js"></script>
+    <script src="https://unpkg.com/element-ui/lib/index.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background-color: #f0f2f5;
+            font-family: system-ui, -apple-system, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .app-container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            background: #f0f2f5;
+        }
+
+        .header {
+            margin-bottom: 20px;
+            background: #fff;
+            border-radius: 8px;
+            padding: 12px 20px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+            .header h2 {
+                font-size: 18px;
+                font-weight: 500;
+                color: #303133;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+        .toolbar-btns {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .workflow-main {
+            flex: 1;
+            display: flex;
+            gap: 20px;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .toolbox {
+            width: 260px;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .toolbox-title {
+            padding: 14px 16px;
+            border-bottom: 1px solid #e9ecef;
+            font-weight: 600;
+            background: #fafbfc;
+        }
+
+        .toolbox-items {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        .drag-item {
+            background: #f9fafc;
+            border: 1px solid #e4e7ed;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+            cursor: grab;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+        }
+
+            .drag-item:active {
+                cursor: grabbing;
+            }
+
+            .drag-item:hover {
+                background: #ecf5ff;
+                border-color: #b3d8ff;
+                transform: translateY(-2px);
+            }
+
+            .drag-item.locked-drag {
+                cursor: default;
+                opacity: 0.6;
+                background: #f5f5f5;
+            }
+
+                .drag-item.locked-drag:hover {
+                    transform: none;
+                    background: #f5f5f5;
+                    border-color: #e4e7ed;
+                }
+
+        .drag-icon {
+            font-size: 24px;
+            margin-right: 12px;
+            width: 32px;
+            text-align: center;
+            color: #409eff;
+        }
+
+        .drag-info h4 {
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 2px;
+        }
+
+        .drag-info p {
+            font-size: 11px;
+            color: #909399;
+        }
+
+        .canvas {
+            flex: 1;
+            background: #f4f6f9;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+            background-image: radial-gradient(circle at 1px 1px, #e2e6ea 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .canvas-header {
+            padding: 12px 16px;
+            background: #fff;
+            border-bottom: 1px solid #e9ecef;
+            font-weight: 600;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 2;
+        }
+
+        .zoom-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #f5f7fa;
+            padding: 4px 8px;
+            border-radius: 20px;
+        }
+
+            .zoom-controls span {
+                font-size: 13px;
+                min-width: 45px;
+                text-align: center;
+                color: #606266;
+            }
+
+        .canvas-content {
+            flex: 1;
+            position: relative;
+            overflow: auto;
+            background: #fafcff;
+        }
+
+        .canvas-inner {
+            position: relative;
+            width: 2000px;
+            height: 1500px;
+            min-width: 100%;
+            min-height: 100%;
+            transform-origin: 0 0;
+            transition: transform 0.1s ease;
+        }
+
+        .flow-node {
+            position: absolute;
+            width: 220px;
+            backdrop-filter: blur(2px);
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            border: 1px solid rgba(226,230,234,0.9);
+            cursor: move;
+            transition: box-shadow 0.2s, background 0.2s;
+            z-index: 10;
+            will-change: left, top;
+        }
+
+            .flow-node:hover {
+                box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+                border-color: #b3d8ff;
+            }
+
+        .locked .flow-node {
+            cursor: default;
+        }
+
+            .locked .flow-node:hover {
+                box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+                border-color: rgba(226,230,234,0.9);
+            }
+
+        .node-body {
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .node-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+        }
+
+        .node-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            background: rgba(255,255,255,0.6);
+        }
+
+        .node-detail {
+            flex: 1;
+        }
+
+        .node-name {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 4px;
+            color: #2c3e50;
+        }
+
+        .node-type-tag {
+            font-size: 11px;
+            background: rgba(248,249,250,0.9);
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 20px;
+            color: #606266;
+            margin-top: 2px;
+            cursor: pointer;
+            max-width: 100%;
+            word-break: break-all;
+        }
+
+        .locked .node-type-tag {
+            cursor: default;
+        }
+
+            .locked .node-type-tag:hover {
+                background: rgba(248,249,250,0.9);
+                color: #606266;
+            }
+
+        .node-actions button {
+            cursor: pointer;
+        }
+
+        .locked .node-actions {
+            display: none;
+        }
+
+        .connector {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: #409eff;
+            border: 2px solid white;
+            border-radius: 50%;
+            cursor: crosshair;
+            z-index: 20;
+            box-shadow: 0 0 0 1px rgba(0,0,0,0.1);
+            transition: transform 0.1s;
+        }
+
+            .connector:hover {
+                transform: scale(1.2);
+                background: #ff9800;
+            }
+
+        .locked .connector {
+            cursor: default;
+            background: #a0c4ff;
+        }
+
+            .locked .connector:hover {
+                transform: none;
+                background: #a0c4ff;
+            }
+
+        .connector-top {
+            top: -7px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .connector-right {
+            right: -7px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        .connector-bottom {
+            bottom: -7px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .connector-left {
+            left: -7px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        .lines-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+            .lines-layer svg {
+                width: 100%;
+                height: 100%;
+            }
+
+        .line-path {
+            stroke-width: 2;
+            fill: none;
+            marker-end: url(#arrowhead);
+            pointer-events: visibleStroke;
+            transition: stroke 0.2s;
+        }
+
+            .line-path:hover {
+                stroke-width: 3;
+                filter: drop-shadow(0 0 2px rgba(64,158,255,0.5));
+            }
+
+        .locked .line-path {
+            pointer-events: none;
+        }
+
+        .temp-line-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .temp-line-path {
+            stroke: #ff9800;
+            stroke-width: 2;
+            fill: none;
+            stroke-dasharray: 6,4;
+        }
+
+        .empty-canvas-tip {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%,-50%);
+            text-align: center;
+            color: #bcc3cd;
+            pointer-events: none;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+
+        .edge-label {
+            position: absolute;
+            pointer-events: auto;
+            z-index: 25;
+            transform: translate(-50%,-50%);
+            background: rgba(255,255,255,0.95);
+            border-radius: 16px;
+            padding: 2px 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            font-size: 11px;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid #e4e7ed;
+            backdrop-filter: blur(2px);
+        }
+
+        .edge-desc {
+            color: #606266;
+            max-width: 160px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: pointer;
+        }
+
+            .edge-desc:hover {
+                color: #409eff;
+            }
+
+        .locked .edge-desc {
+            cursor: default;
+        }
+
+            .locked .edge-desc:hover {
+                color: #606266;
+            }
+
+        .edge-delete-icon {
+            color: #f56c6c;
+            cursor: pointer;
+            font-size: 14px;
+            transition: transform 0.1s;
+        }
+
+            .edge-delete-icon:hover {
+                transform: scale(1.2);
+                color: #f00;
+            }
+
+        .locked .edge-delete-icon {
+            display: none;
+        }
+
+        .json-export-container {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .export-textarea {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .dialog-footer-btns {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="app-container">
+            <div class="header">
+                <h2><i class="el-icon-share"></i> {{ t('appTitle') }}</h2>
+                <div class="toolbar-btns">
+                    <el-button size="small" :icon="isLocked ? 'el-icon-unlock' : 'el-icon-lock'" @click="toggleLock">{{ isLocked ? t('unlock') : t('lock') }}</el-button>
+                    <el-button size="small" icon="el-icon-sunny" @click="applyHighlight">{{ t('highlightMode') }}</el-button>
+                    <el-button size="small" icon="el-icon-moon" @click="resetColors">{{ t('resetColors') }}</el-button>
+                    <el-button size="small" icon="el-icon-delete" @click="clearAll" :disabled="isLocked">{{ t('clearAll') }}</el-button>
+                    <el-button size="small" type="primary" icon="el-icon-check" @click="previewFlow">{{ t('previewFlow') }}</el-button>
+                    <el-button size="small" icon="el-icon-download" type="success" @click="exportFlowData">{{ t('exportData') }}</el-button>
+                    <!-- 语言切换按钮组 -->
+                    <el-dropdown @command="changeLanguage" trigger="click">
+                        <el-button size="small" icon="el-icon-edit-outline">
+                            {{ lang === 'zh' ? '中文' : 'English' }} <i class="el-icon-arrow-down el-icon--right"></i>
+                        </el-button>
+                        <el-dropdown-menu slot="dropdown">
+                            <el-dropdown-item command="zh">中文</el-dropdown-item>
+                            <el-dropdown-item command="en">English</el-dropdown-item>
+                        </el-dropdown-menu>
+                    </el-dropdown>
+                </div>
+            </div>
+            <div class="workflow-main">
+                <div class="toolbox">
+                    <div class="toolbox-title"><i class="el-icon-menu"></i> {{ t('toolboxTitle') }}</div>
+                    <div class="toolbox-items">
+                        <div v-for="item in toolItems" :key="item.id"
+                             class="drag-item" :class="{ 'locked-drag': isLocked }"
+                             :draggable="!isLocked"
+                             @dragstart="handleDragStart($event, item)"
+                             @dragend="handleDragEnd">
+                            <div class="drag-icon"><i :class="item.icon"></i></div>
+                            <div class="drag-info"><h4>{{ item.label }}</h4><p>{{ item.typeDesc }}</p></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="canvas">
+                    <div class="canvas-header">
+                        <span>{{ t('canvasTitle') }}</span>
+                        <div class="zoom-controls">
+                            <el-button size="mini" icon="el-icon-zoom-out" circle @click="zoomOut"></el-button>
+                            <span>{{ Math.round(zoomLevel * 100) }}%</span>
+                            <el-button size="mini" icon="el-icon-zoom-in" circle @click="zoomIn"></el-button>
+                        </div>
+                    </div>
+                    <div class="canvas-content" ref="canvasContent" @dragover.prevent @drop="handleCanvasDrop" @scroll="updateOverlayPositions"
+                         :class="{ 'locked': isLocked }">
+                        <div class="canvas-inner" ref="canvasInner" :style="{ transform: 'scale(' + zoomLevel + ')', transformOrigin: '0 0', width: canvasWidth + 'px', height: canvasHeight + 'px' }">
+                            <div class="lines-layer">
+                                <svg :width="canvasWidth" :height="canvasHeight">
+                                    <defs>
+                                        <marker id="arrowhead" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                                            <polygon points="0 0,8 4,0 8" fill="#909399" />
+                                        </marker>
+                                    </defs>
+                                    <path v-for="edge in edges" :key="edge.id" class="line-path"
+                                          :d="getEdgePath(edge)"
+                                          :stroke="edge.lineColor || '#909399'"
+                                          @mouseenter="hoveredEdgeId = edge.id"
+                                          @mouseleave="onEdgeMouseLeave(edge.id)" />
+                                </svg>
+                            </div>
+                            <svg class="temp-line-svg" :width="canvasWidth" :height="canvasHeight">
+                                <path class="temp-line-path" :d="tempLinePath" v-if="tempLineVisible" />
+                            </svg>
+                            <!-- 节点列表 -->
+                            <div v-for="node in nodes" :key="node.id" class="flow-node"
+                                 :style="{ left: node.x + 'px', top: node.y + 'px', backgroundColor: node.bgColor || 'rgba(255, 255, 255, 0.55)' }"
+                                 :data-node-id="node.id"
+                                 @mousedown="startNodeDrag($event, node)"
+                                 @mouseenter="onNodeMouseEnter(node.id)"
+                                 @mouseleave="onNodeMouseLeave(node.id)">
+                                <div class="node-body">
+                                    <div class="node-info">
+                                        <div class="node-icon" :style="{ background: 'rgba(255,255,255,0.6)', color: getNodeIconColor(node.type) }">
+                                            <i :class="getNodeIcon(node.type)"></i>
+                                        </div>
+                                        <div class="node-detail">
+                                            <div class="node-name">{{ node.label }}</div>
+                                            <div class="node-type-tag" @dblclick.stop="editNodeDesc(node.id)">{{ node.typeDesc || t('doubleClickAddRemark') }}</div>
+                                        </div>
+                                    </div>
+                                    <div class="node-actions"><el-button type="text" icon="el-icon-delete" size="mini" style="color:#f56c6c;" @click.stop="deleteNode(node.id)" :disabled="isLocked"></el-button></div>
+                                </div>
+                                <div v-show="shouldShowConnectors(node.id)" class="connector connector-top" @mousedown.stop="startConnect($event, node.id, 'top')"></div>
+                                <div v-show="shouldShowConnectors(node.id)" class="connector connector-right" @mousedown.stop="startConnect($event, node.id, 'right')"></div>
+                                <div v-show="shouldShowConnectors(node.id)" class="connector connector-bottom" @mousedown.stop="startConnect($event, node.id, 'bottom')"></div>
+                                <div v-show="shouldShowConnectors(node.id)" class="connector connector-left" @mousedown.stop="startConnect($event, node.id, 'left')"></div>
+                            </div>
+                            <div v-for="edge in edges" :key="'label-'+edge.id" class="edge-label"
+                                 :style="{ left: getEdgeMidPoint(edge).x + 'px', top: getEdgeMidPoint(edge).y + 'px' }"
+                                 @mouseenter="hoveredEdgeId = edge.id"
+                                 @mouseleave="onEdgeMouseLeave(edge.id)">
+                                <span class="edge-desc" @dblclick.stop="editEdgeDesc(edge.id)">{{ edge.desc || t('addEdgeNote') }}</span>
+                                <i v-if="!isLocked && hoveredEdgeId === edge.id" class="el-icon-delete edge-delete-icon" @click.stop="confirmDeleteEdge(edge.id)"></i>
+                            </div>
+                            <div v-if="nodes.length === 0" class="empty-canvas-tip"><i class="el-icon-drag" style="font-size:48px;"></i><p>{{ t('emptyCanvasTip') }}</p></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- 编辑备注弹窗 -->
+            <el-dialog :visible.sync="editDialog.visible" :title="t('editRemark')" width="360px" append-to-body>
+                <el-input type="textarea" v-model="editDialog.value" rows="3" :placeholder="t('remarkPlaceholder')"></el-input>
+                <span slot="footer"><el-button @click="editDialog.visible=false">{{ t('cancel') }}</el-button><el-button type="primary" @click="saveDesc">{{ t('save') }}</el-button></span>
+            </el-dialog>
+
+            <!-- 导出流程数据弹窗 -->
+            <el-dialog :title="t('exportDialogTitle')" :visible.sync="exportDialogVisible" width="760px" append-to-body :close-on-click-modal="false">
+                <div class="json-export-container">
+                    <el-input type="textarea"
+                              :rows="16"
+                              v-model="exportJsonText"
+                              readonly
+                              class="export-textarea"
+                              :placeholder="t('exportPlaceholder')">
+                    </el-input>
+                    <div class="dialog-footer-btns">
+                        <el-button size="small" icon="el-icon-document-copy" @click="copyToClipboard">{{ t('copyJson') }}</el-button>
+                        <el-button size="small" icon="el-icon-download" type="primary" @click="downloadJsonFile">{{ t('downloadJson') }}</el-button>
+                        <el-button size="small" @click="exportDialogVisible = false">{{ t('close') }}</el-button>
+                    </div>
+                </div>
+                <div slot="footer" style="font-size:12px; color:#909399;">{{ t('exportTip') }}</div>
+            </el-dialog>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            function generateGuid() {
+                if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+                return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                    var r = Math.random() * 16 | 0;
+                    var v = c === 'x' ? r : (r & 0x3 | 0x8);
+                    return v.toString(16);
+                });
+            }
+
+            // 中英文语言包
+            const messages = {
+                zh: {
+                    appTitle: '审批流设计器', toolboxTitle: '控件库', lock: '锁定', unlock: '解锁', highlightMode: '高亮模式',
+                    resetColors: '恢复默认颜色', clearAll: '清空所有', previewFlow: '预览流程', exportData: '导出流程数据',
+                    canvasTitle: '流程画布', emptyCanvasTip: '从左侧拖拽控件至此处', editRemark: '编辑备注', cancel: '取消', save: '保存',
+                    doubleClickAddRemark: '双击添加备注', addEdgeNote: '✏️ 添加说明', remarkPlaceholder: '请输入备注内容',
+                    exportDialogTitle: '流程数据导出 (节点 + 连接线)', copyJson: '复制 JSON', downloadJson: '下载 JSON 文件', close: '关闭',
+                    exportTip: '提示: 数据包含节点及连线的所有自定义属性 (备注、颜色、坐标、方向等)', exportPlaceholder: '点击导出按钮生成数据',
+                    nodeDeleted: '已删除节点', edgeDeleted: '连线已删除', clearedAll: '已清空', nodeAdded: '已添加节点',
+                    edgeCreated: '连线已建立', edgeExists: '连线已存在', confirmDeleteNode: '删除节点会移除所有关联连线',
+                    confirmDeleteEdge: '确定删除此连线？', confirmClearAll: '清空全部节点与连线？', confirmTitle: '提示',
+                    previewMsg: (nodes, edgesDesc) => `节点数: ${nodes}\n连线: ${edgesDesc || '无'}`,
+                    highlightSuccess: '已将所有节点和连线设置为浅绿色', resetSuccess: '已恢复默认颜色', copySuccess: 'JSON数据已复制到剪贴板',
+                    downloadSuccess: '文件下载成功', noData: '无数据可导出', emptyPreview: '暂无节点', highlightFail: '',
+                    nodeTypeMap: {
+                        start: { label: '开始节点', desc: '流程开始' }, approve: { label: '审批节点', desc: '人工审批' },
+                        condition: { label: '条件节点', desc: '条件分支' }, property: { label: '属性节点', desc: '属性赋值' },
+                        end: { label: '结束节点', desc: '流程结束' }, mail: { label: '邮件节点', desc: '发送邮件' },
+                        joint: { label: '联合节点', desc: '汇聚合并' }, cc: { label: '抄送节点', desc: '抄送' }
+                    }
+                },
+                en: {
+                    appTitle: 'Approval Flow Designer', toolboxTitle: 'Component Library', lock: 'Lock', unlock: 'Unlock',
+                    highlightMode: 'Highlight Mode', resetColors: 'Reset Colors', clearAll: 'Clear All', previewFlow: 'Preview Flow',
+                    exportData: 'Export Data', canvasTitle: 'Flow Canvas', emptyCanvasTip: 'Drag components from left',
+                    editRemark: 'Edit Remark', cancel: 'Cancel', save: 'Save', doubleClickAddRemark: 'Double-click to add remark',
+                    addEdgeNote: '✏️ Add note', remarkPlaceholder: 'Enter remark content',
+                    exportDialogTitle: 'Flow Data Export (Nodes + Edges)', copyJson: 'Copy JSON', downloadJson: 'Download JSON File',
+                    close: 'Close', exportTip: 'Note: Data includes all custom attributes (remarks, colors, coordinates, directions)',
+                    exportPlaceholder: 'Click export button to generate data', nodeDeleted: 'Node deleted', edgeDeleted: 'Edge deleted',
+                    clearedAll: 'Canvas cleared', nodeAdded: 'Node added', edgeCreated: 'Edge created', edgeExists: 'Edge already exists',
+                    confirmDeleteNode: 'Deleting node will remove all associated edges', confirmDeleteEdge: 'Delete this edge?',
+                    confirmClearAll: 'Clear all nodes and edges?', confirmTitle: 'Confirm',
+                    previewMsg: (nodes, edgesDesc) => `Nodes: ${nodes}\nEdges: ${edgesDesc || 'None'}`,
+                    highlightSuccess: 'All nodes and edges set to light green', resetSuccess: 'Default colors restored',
+                    copySuccess: 'JSON copied to clipboard', downloadSuccess: 'File downloaded successfully', noData: 'No data to export',
+                    emptyPreview: 'No nodes available',
+                    nodeTypeMap: {
+                        start: { label: 'Start Node', desc: 'Process Start' }, approve: { label: 'Approval Node', desc: 'Manual Approval' },
+                        condition: { label: 'Condition Node', desc: 'Branch' }, property: { label: 'Property Node', desc: 'Set Properties' },
+                        end: { label: 'End Node', desc: 'Process End' }, mail: { label: 'Mail Node', desc: 'Send Email' },
+                        joint: { label: 'Join Node', desc: 'Merge' }, cc: { label: 'CC Node', desc: 'Carbon Copy' }
+                    }
+                }
+            };
+
+            function getNodeTypeDef(type, lang) {
+                const map = messages[lang]?.nodeTypeMap || messages.zh.nodeTypeMap;
+                return map[type] || map.start;
+            }
+
+            function createNode(toolType, x, y, lang) {
+                const def = getNodeTypeDef(toolType, lang);
+                return {
+                    id: generateGuid(),
+                    type: toolType,
+                    label: def.label,
+                    typeDesc: def.desc,
+                    x: x, y: y,
+                    bgColor: null
+                };
+            }
+
+            function getConnectorPoint(node, direction) {
+                var w = 220, h = 68, cx = node.x, cy = node.y;
+                if (direction === 'top') return { x: cx + w / 2, y: cy };
+                if (direction === 'right') return { x: cx + w, y: cy + h / 2 };
+                if (direction === 'bottom') return { x: cx + w / 2, y: cy + h };
+                return { x: cx, y: cy + h / 2 };
+            }
+
+            function getOutwardVector(dir) {
+                if (dir === 'top') return { dx: 0, dy: -25 };
+                if (dir === 'bottom') return { dx: 0, dy: 25 };
+                if (dir === 'left') return { dx: -25, dy: 0 };
+                if (dir === 'right') return { dx: 25, dy: 0 };
+                return { dx: 0, dy: 0 };
+            }
+
+            function getCurvePath(start, startDir, end, endDir) {
+                var dx = end.x - start.x, dy = end.y - start.y;
+                var cp1x = start.x + dx * 0.3 + getOutwardVector(startDir).dx;
+                var cp1y = start.y + dy * 0.2 + getOutwardVector(startDir).dy;
+                var cp2x = end.x - dx * 0.3 + getOutwardVector(endDir).dx;
+                var cp2y = end.y - dy * 0.2 + getOutwardVector(endDir).dy;
+                return `M ${start.x} ${start.y} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${end.x} ${end.y}`;
+            }
+
+            new Vue({
+                el: '#app',
+                data: {
+                    lang: 'zh',   // 语言参数控制
+                    nodes: [],
+                    edges: [],
+                    isLocked: false,
+                    draggingFromTool: null,
+                    dragTargetNode: null,
+                    dragStartMouseX: 0, dragStartMouseY: 0,
+                    dragStartNodeX: 0, dragStartNodeY: 0,
+                    isConnecting: false,
+                    connectSourceId: null,
+                    connectSourceDir: null,
+                    tempLineVisible: false,
+                    tempLineStart: { x: 0, y: 0, dir: null },
+                    tempLineEnd: { x: 0, y: 0 },
+                    canvasWidth: 2000,
+                    canvasHeight: 1500,
+                    zoomLevel: 1,
+                    minZoom: 0.3, maxZoom: 2.5, step: 0.1,
+                    hoveredNodeId: null,
+                    isDraggingLine: false,
+                    hoveredEdgeId: null,
+                    editDialog: { visible: false, type: '', targetId: null, value: '' },
+                    dragRAF: null,
+                    exportDialogVisible: false,
+                    exportJsonText: ''
+                },
+                mounted() {
+                    window.addEventListener('mousemove', this.onGlobalMouseMove);
+                    window.addEventListener('mouseup', this.onGlobalMouseUp);
+                    setTimeout(() => {
+                        if (this.nodes.length === 0) {
+                            const start = createNode('start', 100, 150, this.lang);
+                            const approve = createNode('approve', 400, 100, this.lang);
+                            const condition = createNode('condition', 400, 300, this.lang);
+                            const end = createNode('end', 700, 200, this.lang);
+                            this.nodes.push(start, approve, condition, end);
+                            if (this.nodes.length >= 2) {
+                                this.edges.push({
+                                    id: generateGuid(), sourceId: start.id, sourceDir: 'right',
+                                    targetId: approve.id, targetDir: 'left', desc: this.t('addEdgeNote').replace('✏️ ', ''), lineColor: null
+                                });
+                            }
+                        }
+                    }, 200);
+                },
+                beforeDestroy() {
+                    window.removeEventListener('mousemove', this.onGlobalMouseMove);
+                    window.removeEventListener('mouseup', this.onGlobalMouseUp);
+                    if (this.dragRAF) cancelAnimationFrame(this.dragRAF);
+                },
+                computed: {
+                    toolItems() {
+                        const types = ['start', 'approve', 'condition', 'property', 'end', 'mail', 'joint', 'cc'];
+                        return types.map(type => {
+                            const def = getNodeTypeDef(type, this.lang);
+                            return { id: `tool_${type}`, type: type, label: def.label, icon: this.getNodeIcon(type), typeDesc: def.desc };
+                        });
+                    },
+                    tempLinePath() { return this.getTempLinePath(); }
+                },
+                methods: {
+                    t(key, ...args) {
+                        let text = messages[this.lang]?.[key] || messages.zh[key] || key;
+                        if (typeof text === 'function' && args.length) return text(...args);
+                        return text;
+                    },
+                    changeLanguage(cmd) {
+                        if (cmd === this.lang) return;
+                        const oldLang = this.lang;
+                        this.lang = cmd;
+                        // 同步现有节点的 label 和 typeDesc (仅当未自定义时更新)
+                        this.nodes.forEach(node => {
+                            const oldDef = getNodeTypeDef(node.type, oldLang);
+                            const newDef = getNodeTypeDef(node.type, this.lang);
+                            if (node.label === oldDef.label) node.label = newDef.label;
+                            if (node.typeDesc === oldDef.desc) node.typeDesc = newDef.desc;
+                        });
+                        this.$forceUpdate();
+                        this.$message.success(this.t('langSwitched', this.lang === 'zh' ? '中文' : 'English'));
+                    },
+                    getNodeIcon(type) {
+                        const iconMap = { start: 'el-icon-caret-right', approve: 'el-icon-user-solid', condition: 'el-icon-share', property: 'el-icon-setting', end: 'el-icon-circle-check', mail: 'el-icon-message', joint: 'el-icon-connection', cc: 'el-icon-document-copy' };
+                        return iconMap[type] || 'el-icon-edit';
+                    },
+                    getNodeIconColor(type) {
+                        const colors = { start: '#67c23a', approve: '#409eff', condition: '#e6a23c', property: '#8c6de9', end: '#f56c6c', mail: '#f39c12', joint: '#1abc9c', cc: '#909399' };
+                        return colors[type] || '#409eff';
+                    },
+                    applyHighlight() { this.nodes.forEach(n => n.bgColor = '#90EE90'); this.edges.forEach(e => e.lineColor = '#90EE90'); this.$message.success(this.t('highlightSuccess')); },
+                    resetColors() { this.nodes.forEach(n => n.bgColor = null); this.edges.forEach(e => e.lineColor = null); this.$message.success(this.t('resetSuccess')); },
+                    toggleLock() { this.isLocked = !this.isLocked; },
+                    shouldShowConnectors(nodeId) { return !this.isLocked && (this.isDraggingLine || this.hoveredNodeId === nodeId); },
+                    onNodeMouseEnter(id) { if (!this.isLocked && !this.isDraggingLine) this.hoveredNodeId = id; },
+                    onNodeMouseLeave(id) { if (!this.isLocked && !this.isDraggingLine && this.hoveredNodeId === id) this.hoveredNodeId = null; },
+                    editNodeDesc(id) { if (this.isLocked) return; let n = this.getNodeById(id); if (n) this.editDialog = { visible: true, type: 'node', targetId: id, value: n.typeDesc || '' }; },
+                    editEdgeDesc(id) { if (this.isLocked) return; let e = this.getEdgeById(id); if (e) this.editDialog = { visible: true, type: 'edge', targetId: id, value: e.desc || '' }; },
+                    saveDesc() {
+                        if (this.editDialog.type === 'node') { let n = this.getNodeById(this.editDialog.targetId); if (n) n.typeDesc = this.editDialog.value; }
+                        else if (this.editDialog.type === 'edge') { let e = this.getEdgeById(this.editDialog.targetId); if (e) e.desc = this.editDialog.value; }
+                        this.editDialog.visible = false;
+                    },
+                    confirmDeleteEdge(edgeId) { if (this.isLocked) return; this.$confirm(this.t('confirmDeleteEdge'), this.t('confirmTitle'), { type: 'warning' }).then(() => { this.edges = this.edges.filter(e => e.id !== edgeId); this.hoveredEdgeId = null; this.$message.success(this.t('edgeDeleted')); }).catch(() => { }); },
+                    getEdgeMidPoint(edge) { let src = this.getNodeById(edge.sourceId), tgt = this.getNodeById(edge.targetId); if (!src || !tgt) return { x: 0, y: 0 }; let s = getConnectorPoint(src, edge.sourceDir), e = getConnectorPoint(tgt, edge.targetDir); return { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 }; },
+                    updateOverlayPositions() { this.$forceUpdate(); },
+                    zoomIn() { this.zoomLevel = Math.min(this.zoomLevel + 0.1, this.maxZoom); },
+                    zoomOut() { this.zoomLevel = Math.max(this.zoomLevel - 0.1, this.minZoom); },
+                    handleDragStart(e, item) { if (this.isLocked) { e.preventDefault(); return false; } this.draggingFromTool = item; e.dataTransfer.setData('text/plain', JSON.stringify({ type: item.type })); e.dataTransfer.effectAllowed = 'copy'; let el = e.target.closest('.drag-item'); if (el) e.dataTransfer.setDragImage(el, 20, 20); },
+                    handleDragEnd() { this.draggingFromTool = null; },
+                    handleCanvasDrop(e) { if (this.isLocked) return; if (!this.draggingFromTool) return; e.preventDefault(); let rect = this.$refs.canvasContent.getBoundingClientRect(); let mouseX = (e.clientX - rect.left + this.$refs.canvasContent.scrollLeft) / this.zoomLevel; let mouseY = (e.clientY - rect.top + this.$refs.canvasContent.scrollTop) / this.zoomLevel; let x = Math.min(Math.max(mouseX, 20), this.canvasWidth - 200); let y = Math.min(Math.max(mouseY, 20), this.canvasHeight - 80); let newNode = createNode(this.draggingFromTool.type, x, y, this.lang); this.nodes.push(newNode); this.$message.success(this.t('nodeAdded')); this.draggingFromTool = null; },
+                    deleteNode(nodeId) { if (this.isLocked) return; this.$confirm(this.t('confirmDeleteNode'), this.t('confirmTitle'), { type: 'warning' }).then(() => { this.nodes = this.nodes.filter(n => n.id !== nodeId); this.edges = this.edges.filter(e => e.sourceId !== nodeId && e.targetId !== nodeId); this.$message.success(this.t('nodeDeleted')); }).catch(() => { }); },
+                    clearAll() { if (this.isLocked) return; if (this.nodes.length === 0 && this.edges.length === 0) { this.$message.info(this.t('clearedAll')); return; } this.$confirm(this.t('confirmClearAll'), this.t('confirmTitle'), { type: 'warning' }).then(() => { this.nodes = []; this.edges = []; this.$message.success(this.t('clearedAll')); }).catch(() => { }); },
+                    previewFlow() { if (!this.nodes.length) { this.$message.warning(this.t('emptyPreview')); return; } let map = {}; this.nodes.forEach(n => map[n.id] = n); let desc = this.edges.map(e => `${map[e.sourceId]?.label || '?'} → ${map[e.targetId]?.label || '?'} ${e.desc ? `[${e.desc}]` : ''}`).join('; '); this.$alert(this.t('previewMsg', this.nodes.length, desc || this.t('none')), this.t('previewFlow')); },
+                    startNodeDrag(e, node) { if (this.isLocked) return; if (e.target.classList && (e.target.classList.contains('connector') || e.target.classList.contains('el-button'))) return; e.preventDefault(); this.dragTargetNode = node; this.dragStartMouseX = e.clientX; this.dragStartMouseY = e.clientY; this.dragStartNodeX = node.x; this.dragStartNodeY = node.y; },
+                    startConnect(e, nodeId, dir) { if (this.isLocked) return; e.stopPropagation(); this.isConnecting = true; this.isDraggingLine = true; this.connectSourceId = nodeId; this.connectSourceDir = dir; this.hoveredNodeId = null; let src = this.getNodeById(nodeId); if (src) { let p = getConnectorPoint(src, dir); this.tempLineStart = { x: p.x, y: p.y, dir: dir }; this.tempLineEnd = { x: p.x, y: p.y }; this.tempLineVisible = true; } document.body.style.userSelect = 'none'; },
+                    onGlobalMouseMove(e) { if (this.dragTargetNode) { if (this.dragRAF) cancelAnimationFrame(this.dragRAF); this.dragRAF = requestAnimationFrame(() => { let dx = (e.clientX - this.dragStartMouseX) / this.zoomLevel; let dy = (e.clientY - this.dragStartMouseY) / this.zoomLevel; let nx = this.dragStartNodeX + dx, ny = this.dragStartNodeY + dy; this.dragTargetNode.x = Math.min(Math.max(nx, 10), this.canvasWidth - 210); this.dragTargetNode.y = Math.min(Math.max(ny, 10), this.canvasHeight - 80); this.dragRAF = null; }); return; } if (this.isConnecting && this.connectSourceId) { let rect = this.$refs.canvasContent.getBoundingClientRect(); let mx = (e.clientX - rect.left + this.$refs.canvasContent.scrollLeft) / this.zoomLevel; let my = (e.clientY - rect.top + this.$refs.canvasContent.scrollTop) / this.zoomLevel; this.tempLineEnd = { x: mx, y: my }; } },
+                    onGlobalMouseUp(e) { if (this.dragTargetNode) { this.dragTargetNode = null; if (this.dragRAF) cancelAnimationFrame(this.dragRAF); } if (this.isConnecting && this.connectSourceId) { let els = document.elementsFromPoint(e.clientX, e.clientY); let target = null; for (let i = 0; i < els.length; i++) { let el = els[i]; if (el.classList && el.classList.contains('connector')) { let card = el.closest('.flow-node'); if (card) { let id = card.getAttribute('data-node-id'); let dir = null; if (el.classList.contains('connector-top')) dir = 'top'; else if (el.classList.contains('connector-right')) dir = 'right'; else if (el.classList.contains('connector-bottom')) dir = 'bottom'; else if (el.classList.contains('connector-left')) dir = 'left'; if (id && dir) { target = { nodeId: id, dir: dir }; break; } } } } if (target && target.nodeId !== this.connectSourceId) { let exists = this.edges.some(edge => edge.sourceId === this.connectSourceId && edge.targetId === target.nodeId); if (!exists) { this.edges.push({ id: generateGuid(), sourceId: this.connectSourceId, sourceDir: this.connectSourceDir, targetId: target.nodeId, targetDir: target.dir, desc: '', lineColor: null }); this.$message.success(this.t('edgeCreated')); } else this.$message.warning(this.t('edgeExists')); } } if (this.isConnecting) { this.isConnecting = false; this.connectSourceId = null; this.tempLineVisible = false; this.isDraggingLine = false; document.body.style.userSelect = ''; let under = document.elementsFromPoint(e.clientX, e.clientY); for (let i = 0; i < under.length; i++) { let nodeEl = under[i].closest('.flow-node'); if (nodeEl) { this.hoveredNodeId = nodeEl.getAttribute('data-node-id'); break; } } } },
+                    getEdgePath(edge) { let src = this.getNodeById(edge.sourceId), tgt = this.getNodeById(edge.targetId); if (!src || !tgt) return ''; let start = getConnectorPoint(src, edge.sourceDir); let end = getConnectorPoint(tgt, edge.targetDir); return getCurvePath(start, edge.sourceDir, end, edge.targetDir); },
+                    getTempLinePath() { if (!this.tempLineVisible) return ''; let s = this.tempLineStart, e = this.tempLineEnd; let dx = e.x - s.x, dy = e.y - s.y; let out = getOutwardVector(s.dir); let cp1x = s.x + dx * 0.3 + out.dx; let cp1y = s.y + dy * 0.2 + out.dy; let cp2x = e.x - dx * 0.2; let cp2y = e.y - dy * 0.1; return `M ${s.x} ${s.y} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${e.x} ${e.y}`; },
+                    getNodeById(id) { for (let n of this.nodes) if (n.id === id) return n; return null; },
+                    getEdgeById(id) { for (let e of this.edges) if (e.id === id) return e; return null; },
+                    getFlowData() { return { nodes: JSON.parse(JSON.stringify(this.nodes)), edges: JSON.parse(JSON.stringify(this.edges)) }; },
+                    exportFlowData() { const flowData = this.getFlowData(); const exportObj = { exportTime: new Date().toLocaleString(), nodeCount: flowData.nodes.length, edgeCount: flowData.edges.length, nodes: flowData.nodes, edges: flowData.edges }; this.exportJsonText = JSON.stringify(exportObj, null, 2); this.exportDialogVisible = true; this.$message.success(`${this.t('exportData')}: ${flowData.nodes.length} nodes, ${flowData.edges.length} edges`); },
+                    copyToClipboard() { if (!this.exportJsonText) { this.$message.warning(this.t('noData')); return; } const textarea = document.createElement('textarea'); textarea.value = this.exportJsonText; document.body.appendChild(textarea); textarea.select(); document.execCommand('copy'); document.body.removeChild(textarea); this.$message.success(this.t('copySuccess')); },
+                    downloadJsonFile() { if (!this.exportJsonText) { this.$message.warning(this.t('noData')); return; } const blob = new Blob([this.exportJsonText], { type: 'application/json' }); const link = document.createElement('a'); const url = URL.createObjectURL(blob); link.href = url; link.download = `workflow_${Date.now()}.json`; document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url); this.$message.success(this.t('downloadSuccess')); },
+                    onEdgeMouseLeave(edgeId) {
+                        if (this.hoveredEdgeId === edgeId) {
+                            this.hoveredEdgeId = null;
+                        }
+                    }
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
